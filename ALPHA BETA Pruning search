@@ -1,0 +1,69 @@
+import math
+
+def alpha_beta(node, depth, alpha, beta, is_max, path="Root"):
+    # Base case: leaf node (integer value)
+    if isinstance(node, int):
+        print(f"Leaf [{path}] -> Value: {node}")
+        return node, [path]
+
+    if is_max:
+        v = -math.inf
+        best_path = []
+        for i, child in enumerate(node):
+            child_name = f"{path}->C{i+1}"
+            val, child_path = alpha_beta(child, depth + 1, alpha, beta, False, child_name)
+            if val > v:
+                v = val
+                best_path = [path] + child_path
+            alpha = max(alpha, v)
+            if alpha >= beta:
+                rem = len(node) - (i + 1)
+                if rem > 0:
+                    print(f"✂️ PRUNED at MAX [{path}] (α={alpha} ≥ β={beta}): Skipped {rem} remaining branch(es)")
+                break
+        return v, best_path
+    else:
+        v = math.inf
+        best_path = []
+        for i, child in enumerate(node):
+            child_name = f"{path}->C{i+1}"
+            val, child_path = alpha_beta(child, depth + 1, alpha, beta, True, child_name)
+            if val < v:
+                v = val
+                best_path = [path] + child_path
+            beta = min(beta, v)
+            if alpha >= beta:
+                rem = len(node) - (i + 1)
+                if rem > 0:
+                    print(f"✂️ PRUNED at MIN [{path}] (α={alpha} ≥ β={beta}): Skipped {rem} remaining branch(es)")
+                break
+        return v, best_path
+
+# Game Tree from Week-10 Slide 4:
+# Root (MAX) -> Left/Right (MIN) -> 4 Subtrees (MAX) -> Leaves: [10, 9, 14, 18, 5, 4, 50, 3]
+game_tree = [
+    [ [10, 9], [14, 18] ], # Left MIN subtree
+    [ [5, 4], [50, 3] ] # Right MIN subtree
+]
+
+root_val, optimal_path = alpha_beta(game_tree, 0, -math.inf, math.inf, True)
+
+print("-" * 55)
+print(f"✅ Root Node Value : {root_val}")
+print(f"✅ Optimal Path : {' -> '.join(optimal_path)}")
+
+
+
+
+
+OUTPUT:
+Leaf [Root->C1->C1->C1] -> Value: 10
+Leaf [Root->C1->C1->C2] -> Value: 9
+Leaf [Root->C1->C2->C1] -> Value: 14
+✂️ PRUNED at MAX [Root->C1->C2] (α=14 ≥ β=10): Skipped 1 remaining branch(es)
+Leaf [Root->C2->C1->C1] -> Value: 5
+Leaf [Root->C2->C1->C2] -> Value: 4
+✂️ PRUNED at MIN [Root->C2] (α=10 ≥ β=5): Skipped 1 remaining branch(es)
+-------------------------------------------------------
+✅ Root Node Value : 10
+✅ Optimal Path : Root -> Root->C1 -> Root->C1->C1 -> Root->C1->C1->C1
