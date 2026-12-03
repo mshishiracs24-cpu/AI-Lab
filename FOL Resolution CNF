@@ -1,0 +1,144 @@
+import copy
+
+# --- 1. Unification Helper Functions ---
+def is_variable(x):
+    # Variables are lowercase single letters (e.g., 'x', 'y', 'z', 'w', 'g', 'k')
+    return isinstance(x, str) and x.islower() and len(x) == 1
+
+def unify(x, y, subst=None):
+    if subst is None:
+        subst = {}
+    if subst is None:
+        return None
+    if x == y:
+        return subst
+    if is_variable(x):
+        return unify_var(x, y, subst)
+    if is_variable(y):
+        return unify_var(y, x, subst)
+    if isinstance(x, tuple) and isinstance(y, tuple) and len(x) == len(y):
+        if x[0] != y[0]: # Predicate names must match
+            return None
+        for a, b in zip(x[1:], y[1:]):
+            subst = unify(a, b, subst)
+            if subst is None:
+                return None
+        return subst
+    return None
+
+def unify_var(var, x, subst):
+    if var in subst:
+        return unify(subst[var], x, subst)
+    if x in subst:
+        return unify(var, subst[x], subst)
+    new_subst = subst.copy()
+    new_subst[var] = x
+    return new_subst
+
+def apply_subst(literal, subst):
+    neg, pred, args = literal
+    new_args = tuple(subst.get(arg, arg) for arg in args)
+    return (neg, pred, new_args)
+
+# --- 2. Resolution Step ---
+def resolve(ci, cj):
+    resolvents = []
+    for l1 in ci:
+        for l2 in cj:
+            # Check for complementary literals: (not P) and (P)
+            if l1[0] != l2[0] and l1[1] == l2[1]:
+                subst = unify((l1[1],) + l1[2], (l2[1],) + l2[2])
+                if subst is not None:
+                    new_ci = [apply_subst(lit, subst) for lit in ci if lit != l1]
+                    new_cj = [apply_subst(lit, subst) for lit in cj if lit != l2]
+                    # Remove duplicate literals in the new clause
+                    resolvent = tuple(dict.fromkeys(new_ci + new_cj))
+                    resolvents.append((resolvent, subst))
+    return resolvents
+
+def format_literal(lit):
+    neg, pred, args = lit
+    prefix = "¬" if neg else ""
+    return f"{prefix}{pred}({', '.join(args)})"
+
+def format_clause(clause):
+    if not clause:
+        return "{ } (Empty Clause)"
+    return " ∨ ".join(format_literal(lit) for lit in clause)
+
+# --- 3. Main FOL Resolution Algorithm ---
+def fol_resolution(kb, negated_query):
+    clauses = list(kb) + [negated_query]
+    seen = set(clauses)
+    
+    print("Initial Clauses (CNF):")
+    for idx, c in enumerate(clauses, 1):
+        print(f" {idx}. {format_clause(c)}")
+    print("-" * 55)
+
+    step = 1
+    while True:
+        new_clauses = []
+        n = len(clauses)
+        for i in range(n):
+            for j in range(i + 1, n):
+                resolvents = resolve(clauses[i], clauses[j])
+                for res, subst in resolvents:
+                    if res not in seen:
+                        sub_str = f" with {subst}" if subst else ""
+                        print(f"Step {step}: Resolve [{format_clause(clauses[i])}] & [{format_clause(clauses[j])}]{sub_str}")
+                        print(f" --> Derived: {format_clause(res)}\n")
+                        step += 1
+                        
+                        if len(res) == 0:
+                            print("✅ Contradiction found! Query is PROVED.")
+                            return True
+                        
+                        seen.add(res)
+                        new_clauses.append(res)
+        if not new_clauses:
+            print("❌ No new clauses derived. Query CANNOT be proved.")
+            return False
+        clauses.extend(new_clauses)
+
+# --- 4. Case Study Setup (Literal format: (is_negated, Predicate, (Args...))) ---
+KB_CNF = [
+    ((True, "food", ("x",)), (False, "likes", ("John", "x"))), # a. ¬food(x) ∨ likes(John, x)
+    ((False, "food", ("Apple",)),), # b. food(Apple)
+    ((False, "food", ("vegetables",)),), # c. food(vegetables)
+    ((True, "eats", ("y", "z")), (False, "killed", ("y",)), (False, "food", ("z",))), # d. ¬eats(y,z) ∨ killed(y) ∨ food(z)
+    ((False, "eats", ("Anil", "Peanuts")),), # e. eats(Anil, Peanuts)
+    ((False, "alive", ("Anil",)),), # f. alive(Anil)
+    ((True, "eats", ("Anil", "w")), (False, "eats", ("Harry", "w"))), # g. ¬eats(Anil, w) ∨ eats(Harry, w)
+    ((False, "killed", ("g",)), (False, "alive", ("g",))), # h. killed(g) ∨ alive(g)
+    ((True, "alive", ("k",)), (True, "killed", ("k",))), # i. ¬alive(k) ∨ ¬killed(k)
+]
+
+# Negated Query: ¬likes(John, Peanuts)
+NEGATED_QUERY = ((True, "likes", ("John", "Peanuts")),)
+
+# Execute
+fol_resolution(KB_CNF, NEGATED_QUERY)
+
+
+
+
+
+OUTPUT:
+Initial Clauses (CNF):
+ 1. ¬food(x) ∨ likes(John, x)
+ 2. food(Apple)
+ 3. food(vegetables)
+ 4. ¬eats(y, z) ∨ killed(y) ∨ food(z)
+ 5. eats(Anil, Peanuts)
+ 6. alive(Anil)
+ 7. ¬eats(Anil, w) ∨ eats(Harry, w)
+ 8. killed(g) ∨ alive(g)
+ 9. ¬alive(k) ∨ ¬killed(k)
+ 10. ¬likes(John, Peanuts)
+-------------------------------------------------------
+Step 1: Resolve [¬food(x) ∨ likes(John, x)] & [food(Apple)] with {'x': 'Apple'}
+ --> Derived: likes(John, Apple)
+
+Step 2: Resolve [¬food(x) ∨ likes(John, x)] & [food(vegetables)] with {'x': 'vegetables'}
+ --> Derived: likes(John, vegetables)
